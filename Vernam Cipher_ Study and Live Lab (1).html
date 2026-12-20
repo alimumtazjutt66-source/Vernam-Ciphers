@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vernam Cipher: Study and Live Lab</title>
+<meta name="claude:search" content="Interactive InfoSec study project on the Vernam cipher and one-time pad. Encrypt and decrypt with XOR, see the bit-level working, and try a key-reuse attack demo. Also covers limitations, attacks, countermeasures, real-life uses and viva questions.">
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#14202b;--mut:#5a6b7b;--acc:#1f4e8c;--hi:#ffd84d;--line:#cfd8e0;--ok:#1b7a43;--bad:#b3261e;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#10161c;--card:#18212a;--ink:#e6edf3;--mut:#93a4b4;--acc:#6aa6f0;--hi:#8a6d00;--line:#2b3947;--ok:#52c27c;--bad:#ff8a80}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#10161c;--card:#18212a;--ink:#e6edf3;--mut:#93a4b4;--acc:#6aa6f0;--hi:#8a6d00;--line:#2b3947;--ok:#52c27c;--bad:#ff8a80}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:28px 18px 8px;max-width:860px;margin:auto}
+h1{font:700 2rem/1.15 Georgia,"Times New Roman",serif;margin:0 0 6px}
+h2{font:700 1.3rem/1.3 Georgia,serif;margin:0 0 10px}
+h3{font-size:1.05rem;margin:18px 0 6px}
+.sub{color:var(--mut);margin:0}
+nav{display:flex;gap:6px;overflow-x:auto;max-width:860px;margin:14px auto 0;padding:0 18px 6px}
+nav button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:999px;font:inherit;font-size:.92rem;cursor:pointer}
+nav button[aria-selected="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
+main{max-width:860px;margin:auto;padding:12px 18px 48px}
+section{display:none;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px}
+section.on{display:block}
+label{display:block;font-weight:600;margin:14px 0 4px;font-size:.92rem}
+textarea,input{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:10px;font:inherit;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92rem}
+textarea{min-height:70px;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{border:0;background:var(--acc);color:#fff;padding:10px 16px;border-radius:6px;font:inherit;font-weight:600;cursor:pointer}
+.btn.alt{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.out{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88rem;background:var(--bg);border:1px dashed var(--line);border-radius:6px;padding:10px;word-break:break-all;min-height:42px;white-space:pre-wrap}
+.warn{color:var(--bad);font-size:.9rem;margin-top:6px}
+.good{color:var(--ok)}
+.scroll{overflow-x:auto;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:.84rem}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;font-family:ui-monospace,Menlo,Consolas,monospace;white-space:nowrap}
+th{font-family:system-ui,sans-serif;background:var(--bg)}
+.truth{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:4px 10px;margin:4px 6px 4px 0;font-family:ui-monospace,monospace}
+mark{background:var(--hi);color:inherit;padding:0 2px}
+details{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0}
+summary{cursor:pointer;font-weight:600}
+ul{padding-left:20px}
+li{margin:4px 0}
+.note{border-left:4px solid var(--acc);padding:6px 12px;background:var(--bg);margin:12px 0}
+</style>
+</head>
+<body>
+<header>
+<h1>The Vernam Cipher</h1>
+<p class="sub">InfoSec project: theory, a working cipher, and a live attack demo. The only cipher with a mathematical proof of perfect secrecy.</p>
+</header>
+<nav role="tablist" id="tabs"></nav>
+<main>
+
+<section id="lab">
+<h2>Encrypt and decrypt</h2>
+<p class="sub">Each character is turned into 8 bits and XORed with the matching bits of the key. The same operation decrypts.</p>
+<label for="pt">Plaintext</label>
+<textarea id="pt">MEET ME AT NOON</textarea>
+<label for="key">Key (should be random, as long as the message, used once)</label>
+<input id="key" autocomplete="off">
+<div class="row">
+<button class="btn" id="gen">Generate random key</button>
+<button class="btn alt" id="enc">Encrypt</button>
+</div>
+<div id="kw" class="warn"></div>
+<label>Ciphertext (hex)</label>
+<div class="out" id="ct"></div>
+<h3>Bit-level working (first 6 characters)</h3>
+<div class="scroll"><table id="bits"></table></div>
+<h3>Decrypt</h3>
+<label for="ct2">Ciphertext (hex)</label>
+<input id="ct2" placeholder="paste hex here">
+<div class="row"><button class="btn alt" id="dec">Decrypt with the key above</button></div>
+<label>Recovered plaintext</label>
+<div class="out" id="rt"></div>
+<h3>XOR truth table</h3>
+<p><span class="truth">0 ⊕ 0 = 0</span><span class="truth">0 ⊕ 1 = 1</span><span class="truth">1 ⊕ 0 = 1</span><span class="truth">1 ⊕ 1 = 0</span></p>
+</section>
+
+<section id="theory">
+<h2>How it works</h2>
+<p>Gilbert Vernam, an engineer at AT&amp;T, invented the cipher in 1917 for teletype lines. The message and the key were both punched on paper tape and combined bit by bit with XOR. Joseph Mauborgne later added the rule that makes it unbreakable: the key must be truly random, as long as the message, and never reused. That version is the one-time pad.</p>
+<div class="note"><b>Formula.</b> Encryption: C = P ⊕ K. Decryption: P = C ⊕ K. This works because K ⊕ K = 0 and P ⊕ 0 = P.</div>
+<h3>Worked example (one letter)</h3>
+<p>P = “H” = 01001000, K = 01101011, so C = 00100011. XOR C with K again and you get 01001000, which is “H”.</p>
+<h3>Why it is perfectly secret</h3>
+<p>If K is uniformly random, every ciphertext is equally likely for every possible plaintext of the same length. Claude Shannon proved this in 1949. A ciphertext such as 00100011 could decrypt to any letter, depending on a key the attacker cannot know, so even unlimited computing power gives no hint.</p>
+<h3>The three rules</h3>
+<ul><li>The key is truly random, not from a predictable generator.</li><li>The key is at least as long as the message.</li><li>The key is used once, then destroyed.</li></ul>
+</section>
+
+<section id="limits">
+<h2>Limitations and drawbacks</h2>
+<ul>
+<li><b>Key length:</b> sending 1 GB needs a 1 GB key.</li>
+<li><b>Key distribution:</b> the key must reach the other side securely, which is the same problem encryption was meant to solve.</li>
+<li><b>Randomness:</b> true randomness needs hardware noise or physical sources. Software generators are not enough.</li>
+<li><b>No integrity:</b> flipping a ciphertext bit flips the same plaintext bit. The cipher is malleable.</li>
+<li><b>No authentication:</b> the receiver cannot tell who sent the message.</li>
+<li><b>Key storage and destruction:</b> keys must be stored safely and wiped after use.</li>
+<li><b>Does not scale</b> to the internet, where strangers need to talk without meeting first.</li>
+</ul>
+</section>
+
+<section id="attacks">
+<h2>Attacks on the Vernam cipher</h2>
+<h3>1. Brute force: fails when used correctly</h3>
+<p>Trying every key just produces every possible message of that length, including all the wrong ones. The attacker cannot tell which is real.</p>
+<h3>2. Frequency analysis: fails</h3>
+<p>Each key bit is random, so the ciphertext has no letter pattern to measure.</p>
+<h3>3. Known-plaintext attack: reveals only that key</h3>
+<p>If the attacker knows P and C, then K = P ⊕ C. That key is useless afterwards because it is never reused. It becomes dangerous only if the key is reused.</p>
+<h3>4. Key reuse, the “two-time pad” attack (the real danger)</h3>
+<p>If two messages use the same key: C1 ⊕ C2 = (P1 ⊕ K) ⊕ (P2 ⊕ K) = P1 ⊕ P2. The key cancels out. The attacker then guesses a likely word (a “crib”) and slides it along P1 ⊕ P2. Wherever the crib is correct, readable text from the other message appears. This broke Soviet one-time pad traffic in the VENONA project.</p>
+<div class="note">Try it live below. Same key, two messages, a guessed word.</div>
+<label for="a1">Message 1</label><input id="a1" value="THE ATTACK STARTS AT DAWN">
+<label for="a2">Message 2</label><input id="a2" value="OUR SUPPLIES ARE RUNNING LOW">
+<div class="row"><button class="btn" id="run">Encrypt both with the SAME key</button></div>
+<label>C1 ⊕ C2 (equals P1 ⊕ P2, key gone)</label><div class="out" id="x12"></div>
+<label for="crib">Guessed word (crib)</label><input id="crib" value=" THE ">
+<div class="row"><button class="btn alt" id="drag">Slide the crib</button></div>
+<div class="scroll"><table id="drg"></table></div>
+<p class="sub" id="dmsg"></p>
+<h3>5. Bit-flipping (malleability)</h3>
+<p>An attacker who knows the format of a message can flip chosen bits in the ciphertext, for example turning a payment amount from 100 into 900, without knowing the key.</p>
+<h3>6. Weak key generation</h3>
+<p>Using a pseudo-random generator turns the cipher into an ordinary stream cipher, whose key can be recovered. Perfect secrecy is lost.</p>
+</section>
+
+<section id="counter">
+<h2>Countermeasures</h2>
+<ul>
+<li><b>Never reuse a key.</b> Destroy each pad page right after use. Do not repeat it for any reason.</li>
+<li><b>Use true random sources</b> such as quantum or hardware noise generators, not software random().</li>
+<li><b>Secure key exchange:</b> in-person delivery, trusted couriers, or Quantum Key Distribution.</li>
+<li><b>Add a MAC</b> (such as HMAC or a Wegman-Carter one-time MAC) to detect bit-flipping and to authenticate the sender.</li>
+<li><b>Secure storage:</b> keep pads on offline, tamper-resistant media and wipe them after use.</li>
+<li><b>Practical fallback:</b> for large data use modern stream ciphers (ChaCha20) or AES-GCM, which stretch a short key but give computational, not perfect, security.</li>
+</ul>
+</section>
+
+<section id="apps">
+<h2>Real-life applications</h2>
+<ul>
+<li><b>Diplomatic and spy traffic:</b> one-time pads were used in WWII and the Cold War. The Washington to Moscow “hotline” used a one-time tape system.</li>
+<li><b>Che Guevara and Cuban intelligence</b> used one-time pads for secret messages.</li>
+<li><b>Quantum Key Distribution (QKD):</b> the BB84 protocol delivers random keys that are then used as a one-time pad.</li>
+<li><b>Stream ciphers:</b> RC4, Salsa20 and ChaCha20 follow the Vernam idea, XORing plaintext with a keystream that is generated from a short key instead of a pad.</li>
+<li><b>Secret sharing and masking:</b> XOR with random data is used in secret-splitting schemes and some secure computation.</li>
+<li><b>Bluetooth (E0) and GSM (A5/1)</b> use XOR-based keystreams.</li>
+</ul>
+</section>
+
+<section id="viva">
+<h2>Viva questions</h2>
+<details><summary>Why is the Vernam cipher called unbreakable?</summary><p>With a truly random, single-use key as long as the message, every plaintext of that length is equally likely for a given ciphertext (Shannon’s perfect secrecy).</p></details>
+<details><summary>Difference between the Vernam cipher and the one-time pad?</summary><p>Vernam (1917) defined the XOR of message and key bits. The one-time pad adds the requirement that the key is random and used once.</p></details>
+<details><summary>What happens if the key is reused?</summary><p>C1 ⊕ C2 = P1 ⊕ P2. The key cancels, and crib dragging can recover both messages.</p></details>
+<details><summary>Why is XOR used?</summary><p>It is its own inverse, fast, and with a random key bit the output bit is equally likely 0 or 1.</p></details>
+<details><summary>Is it secure against known-plaintext attack?</summary><p>The attacker learns the key for that one message only (K = P ⊕ C), which reveals nothing about other messages if keys are never reused.</p></details>
+<details><summary>Does it provide integrity?</summary><p>No. It is malleable, so a MAC is needed.</p></details>
+<details><summary>Why is it not used everywhere?</summary><p>Key size, key distribution and storage make it impractical for large or open networks.</p></details>
+<details><summary>Modern relative of Vernam?</summary><p>Stream ciphers such as ChaCha20, which XOR data with a generated keystream.</p></details>
+</section>
+</main>
+
+<script>
+(function(){
+var T=[["lab","Live lab"],["theory","How it works"],["limits","Limitations"],["attacks","Attacks"],["counter","Countermeasures"],["apps","Applications"],["viva","Viva Q&A"]];
+var nav=document.getElementById("tabs");
+function show(id){T.forEach(function(t){document.getElementById(t[0]).classList.toggle("on",t[0]===id)});
+[].forEach.call(nav.children,function(b){b.setAttribute("aria-selected",b.dataset.id===id)})}
+T.forEach(function(t){var b=document.createElement("button");b.textContent=t[1];b.dataset.id=t[0];b.setAttribute("role","tab");b.onclick=function(){show(t[0])};nav.appendChild(b)});
+show("lab");
+var $=function(i){return document.getElementById(i)};
+var enc=new TextEncoder(),dec=new TextDecoder();
+var CH="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+function rkey(n){var a=new Uint8Array(n);crypto.getRandomValues(a);var s="";for(var i=0;i<n;i++)s+=CH[a[i]%CH.length];return s}
+function hex(b){return Array.prototype.map.call(b,function(x){return("0"+x.toString(16)).slice(-2)}).join("")}
+function unhex(h){h=h.replace(/\s+/g,"");var o=[];for(var i=0;i+1<h.length;i+=2)o.push(parseInt(h.substr(i,2),16));return new Uint8Array(o)}
+function xor(a,k){var o=new Uint8Array(a.length);for(var i=0;i<a.length;i++)o[i]=a[i]^k[i%k.length];return o}
+function bin(x){return("00000000"+x.toString(2)).slice(-8)}
+function check(){var p=enc.encode($("pt").value).length,k=enc.encode($("key").value).length;
+$("kw").textContent=k===0?"Enter or generate a key.":(k<p?"Key is shorter than the message, so it repeats. This is no longer a one-time pad and is breakable.":"");}
+$("gen").onclick=function(){$("key").value=rkey(Math.max(1,enc.encode($("pt").value).length));check();doEnc()};
+function doEnc(){var p=enc.encode($("pt").value),k=enc.encode($("key").value);check();if(!k.length){$("ct").textContent="";$("bits").innerHTML="";return}
+var c=xor(p,k);$("ct").textContent=hex(c);$("ct2").value=hex(c);
+var h="<tr><th>Char</th><th>Plain bits</th><th>Key bits</th><th>XOR = cipher</th><th>Hex</th></tr>";
+for(var i=0;i<Math.min(6,p.length);i++){h+="<tr><td>"+esc(String.fromCharCode(p[i]))+"</td><td>"+bin(p[i])+"</td><td>"+bin(k[i%k.length])+"</td><td>"+bin(c[i])+"</td><td>"+("0"+c[i].toString(16)).slice(-2)+"</td></tr>"}
+$("bits").innerHTML=h}
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;")}
+$("enc").onclick=doEnc;$("pt").oninput=check;$("key").oninput=check;
+$("dec").onclick=function(){var k=enc.encode($("key").value),c=unhex($("ct2").value);if(!k.length||!c.length){$("rt").textContent="Need a key and hex ciphertext.";return}
+$("rt").textContent=dec.decode(xor(c,k))};
+var C1,C2,X;
+$("run").onclick=function(){var a=enc.encode($("a1").value),b=enc.encode($("a2").value),n=Math.min(a.length,b.length);
+a=a.slice(0,n);b=b.slice(0,n);var k=enc.encode(rkey(n));C1=xor(a,k);C2=xor(b,k);X=new Uint8Array(n);for(var i=0;i<n;i++)X[i]=C1[i]^C2[i];
+$("x12").textContent="C1 = "+hex(C1)+"\nC2 = "+hex(C2)+"\nC1 ⊕ C2 = "+hex(X);$("drg").innerHTML="";$("dmsg").textContent=""};
+$("drag").onclick=function(){if(!X){$("dmsg").textContent="Run the encryption first.";return}
+var cr=enc.encode($("crib").value),h="<tr><th>Offset</th><th>Crib ⊕ (C1⊕C2) gives</th></tr>",hits=0;
+if(!cr.length||cr.length>X.length){$("dmsg").textContent="Crib must be shorter than the message.";return}
+for(var o=0;o+cr.length<=X.length;o++){var s="",ok=true;for(var i=0;i<cr.length;i++){var v=X[o+i]^cr[i];if(v>=65&&v<=90||v===32||v>=97&&v<=122)s+=String.fromCharCode(v);else{s+="·";ok=false}}
+if(ok)hits++;h+="<tr><td>"+o+"</td><td>"+(ok?"<mark>"+esc(s)+"</mark>":esc(s))+"</td></tr>"}
+$("drg").innerHTML=h;$("dmsg").textContent=hits?"Highlighted rows are readable. Each is a fragment of the other message at that offset, and the key was never needed.":"No readable fragments. Try another guess such as “ THE ”, “ AND ” or “ARE”."};
+$("key").value=rkey(15);doEnc();
+})();
+</script>
+</body>
+</html>
